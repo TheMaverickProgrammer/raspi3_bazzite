@@ -13,6 +13,8 @@
 - [Tool chains](#tool-chains)
 	- [System](#system)
 		- [`OpenSSL`](#openssl)
+	- [Rust](#rust)
+	- [C++](#c)
 - [Transferring Files](#transferring-files)
 	- [From Host To Container](#from-host-to-container)
 	- [Container To Image](#container-to-image)
@@ -24,7 +26,7 @@
 James King | <https://github.com/TheMaverickProgrammer>
 
 ## About
-This tutorial installs a raspberry pi 3 virtual image running inside of `podman` on [Bazzite][BZZ]; configured for modern development. 
+This tutorial installs a raspberry pi 3 virtual image running inside of `podman` on Bezzite OS; configured for modern development. 
 
 These instructions should also work on Fedora or other compatible unix-based operating systems.
 
@@ -37,7 +39,7 @@ I used this image: `lukechilds/dockerpi pi3`.
 # Tutorial
 ## Preparing `Qemu`
 
-These are the shell commands I ran to prepare qemu on my Bazzite host machine.
+These are the shell commands I ran to prepare qemu on my Bezzite host machine.
 
 ```bash
 sudo -i
@@ -89,12 +91,9 @@ sudo poweroff
 ```
 
 > The `pi3` image is experimental and has issues on shutdown. Once you see the shutdown process is reached, it __should__ hang. This is expected. Simply `stop` the container using `podman` in another terminal.
-
 ## Resizing
 
 The default pi image is too small for modern development. We are going to use `qemu-img` to resize the image and then update the boot sectors of the image to adapt to the new size. In this example, the new size is `10G`.
-
-> Note that you can and should also increase your image's available RAM.
 
 ```bash
 sudo qemu-img resize -f raw $HOME/.dockerpi/filesystem.img 10G
@@ -154,11 +153,9 @@ This concludes the resizing steps.
 # Tool chains
 
 In order to build anything, we need to have the right system packages installed.
-
 ## System
 
-First we need to update our raspi OS package manager and system binaries before we run the commands to setup any necessary tool chains. 
-While still inside the pi, run:
+First we need to update our raspi OS package manager and system binaries before we run the commands to setup any necessary tool chains. While still inside the pi, run:
 
 ```bash
 sudo apt get update
@@ -181,6 +178,36 @@ sudo apt-get install -y libssl-dev:armhf
 ```
 
 This concludes the system setup.
+## Rust
+
+Run this install script for ARM.
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Add `cargo` to user's environment.
+
+```bash
+source $HOME/.cargo/env
+```
+
+Confirm Rust is installed.
+
+```bash
+rustc --version
+	rustc 1.91.0 (f8297e351 2025-10-28)
+```
+
+With the tool-chains and dependencies installed, the server can be compiled with:
+
+```bash
+cargo build --release
+```
+
+## C++
+
+TODO
 
 # Transferring Files
 
@@ -188,7 +215,6 @@ There are three layers composing this virtualization of pi3:
 1. The user's host machine running podman.
 2. Podman running the container.
 3. The container running the raspi image via qemu.
-
 ## From Host To Container
 
 In order to share programs built within in the image back to the host, we need a way to access the file-system; this time as a local volume.
@@ -211,12 +237,12 @@ mnt=$(podman mount CONTAINERID)
 Now we can treat this path as a native path in our host machine's terminal. For example:
 
 ```bash
-cp -R ${mnt}/etc/foobar /tmp
+cp -R /tmp ${mnt}/etc/foobar
 ```
 
 This command will copy `/etc/foobar` in the container's file-system to host's `/tmp` directory.
 
-Whenever you're done, `umount` the volume.
+Whenever you're done copying files over, `umount` the volume.
 
 ```bash
 podman umount CONTAINERID
@@ -247,6 +273,17 @@ wlp2s0    Link encap:Ethernet  HWaddr A6:F6:04:6F:1E:6A
           inet addr:192.168.0.110  Bcast:192.168.0.255  Mask:255.255.255.0
 ```
 
+Run an http server to allow us to download the files from the container in the next step.
+Recall earlier that the mounting point was `$HOME/.dockerpi:/sdcard:Z`
+
+```sh
+cd sdcard
+httpd .
+```
+
+Keep this process running and open up a new terminal tab. We're going to the image.
+
+> Once you complete your tasks, be sure to shut down `httpd` and `podman unmount CONTAINERID` like we did earlier!
 ## Container To Image
 
 Because we equipped `qemu` with a network device earlier, back inside the raspberry image, we can use `wget` on the IP address to download the file in the container.
@@ -255,6 +292,7 @@ Because we equipped `qemu` with a network device earlier, back inside the raspbe
 wget 192.168.0.110/<FILE>
 ```
 
+And that's it!
 ## Image To Container
 
 If we ever need to perform the reverse operation - that is, exporting files from within our qemu image back into the container - we use `curl` to _upload_  files over the network to the container's `ftp` server.
@@ -282,5 +320,3 @@ Because we mounted the container volume earlier in this tutorial, our work is no
 ```bash
  cp .dockerpi/<FILE> ~/Desktop/
 ```
-
-[BZZ]: https://bazzite.gg/
